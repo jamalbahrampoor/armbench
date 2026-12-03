@@ -20,6 +20,7 @@ class StubSim:
         self.cube = Vec3(x=0.5, y=0.0, z=0.025)
         self.held: str | None = None
         self.push_cube_to: Vec3 | None = None  # scripted side effect of the next move_to
+        self.unreachable: set[tuple[float, float, float]] = set()
 
     def get_state(self) -> WorldState:
         return WorldState(
@@ -33,6 +34,14 @@ class StubSim:
     def move_to(self, target: Vec3) -> MoveResult:
         if not self.workspace.contains(target):
             raise WorkspaceViolation(f"Target {target.as_tuple()} is outside the workspace")
+        if target.as_tuple() in self.unreachable:
+            return MoveResult(
+                success=False,
+                final_error_m=self.ee.distance_to(target),
+                steps=0,
+                message="Did not work due to unreachable",
+            )
+
         self.ee = target
         if self.held:
             self.cube = target
