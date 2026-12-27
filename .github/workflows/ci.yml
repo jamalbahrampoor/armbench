@@ -43,3 +43,30 @@ jobs:
         with:
           name: junit-report
           path: reports/junit.xml
+  docker:
+    runs-on: ubuntu-latest
+    needs: test   # only build the image if the tests passed
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t armbench .
+
+      - name: Start the container (no API key on purpose)
+        run: docker run -d --name armbench -p 8000:8000 armbench
+
+      - name: Wait until /health answers
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8000/health; then echo; echo "healthy"; exit 0; fi
+            sleep 2
+          done
+          echo "service did not become healthy"; docker logs armbench; exit 1
+
+      - name: Check the image contains no API key
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8000/tasks \
+                 -H "Content-Type: application/json" -d '{"instruction": "go"}')
+          echo "POST /tasks without a key returned $code"
+          test "$code" = "503"
