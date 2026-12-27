@@ -1,0 +1,45 @@
+# Continuous integration: runs on every pull request and every push to main.
+# A fresh Linux machine installs the project from pyproject.toml and runs the
+# FREE checks only (lint + pytest with fake Claude). Real evals cost money and
+# are never run here.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # Python 3.11: PyBullet ships ready-made Linux packages only up to 3.11.
+      # Newer versions would compile PyBullet from source on every run.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install the project
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check formatting
+        run: ruff format --check .
+
+      # The JUnit XML report is what Sprint 5's failure-triage bot will read.
+      - name: Run tests
+        run: pytest --junitxml=reports/junit.xml
+
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-report
+          path: reports/junit.xml
