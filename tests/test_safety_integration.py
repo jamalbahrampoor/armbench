@@ -44,3 +44,16 @@ def test_step2_pushing_cube_out_triggers_safety_stop(sim):
     if not sim.workspace.contains(sim.get_state().objects[CUBE_NAME].position):
         assert sweep.safety_violation is True
         assert executor.safety_stop is True
+
+
+def test_fail_to_grasp_with_closed_fingers(sim):
+    executor = ToolExecutor(sim)
+    cube = pick_cube(executor, sim)
+    executor.execute("move_to", {"x": cube.x - 0.1, "y": cube.y, "z": 0.15})
+    executor.execute("move_to", {"x": cube.x - 0.1, "y": cube.y, "z": CUBE_HALF_SIZE})
+    executor.execute("release", {})
+    executor.execute("move_to", {"x": cube.x - 0.1, "y": cube.y, "z": 0.15})
+    execute = executor.execute("grasp", {})
+    assert execute.is_error is True
+    assert sim.get_state().gripper_open is True
+    assert execute.safety_violation is False

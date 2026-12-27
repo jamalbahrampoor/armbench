@@ -117,7 +117,3 @@ def test_e9_stub_with_reachable_targets(stub, executor):
     MoveResult = executor.execute("move_to", target)
     assert MoveResult.is_error is False
     assert stub.ee == (Vec3(**target))
-
-    # print(stub.ee)
-    # print(MoveResult.content["success"])
-    # assert stub.ee == target
