@@ -190,8 +190,17 @@ class ToolExecutor:
                 return ToolResult(content=move.model_dump_json(), is_error=not move.success)
             if name == "grasp":
                 grasped = self.sim.grasp()
+                if not grasped:
+                    # The sim closes the fingers before it knows whether anything is there.
+                    # Left closed, the next descent lands ON the object and crushes it
+                    # (found in the eval on 2026-12-04). So reopen, and tell Claude.
+                    self.sim.release()
+                    return ToolResult(
+                        content="Nothing within reach to grasp. Gripper reopened.",
+                        is_error=True,
+                    )
                 held = self.sim.get_state().holding
-                text = f"Grasped {held}." if grasped else "Nothing within reach to grasp."
+                text = f"Grasped {held}."
                 return ToolResult(content=text, is_error=not grasped)
             if name == "release":
                 if self.sim.get_state().holding and not self._release_is_safe():
