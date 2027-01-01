@@ -58,6 +58,7 @@ class TaskRequest(BaseModel):
 
 
 class TaskResponse(BaseModel):
+    seed: int  # echoed back so the run can be replayed: python -m armbench.replay
     completed: bool  # Claude ended the run itself (not stopped by budget or safety)
     run: AgentRun  # what the agent did: stop reason, every tool call, tokens
     final_state: WorldState  # ground truth after the run, from the sim
@@ -107,6 +108,7 @@ def create_task(
         final_state = sim.get_state()
 
     return TaskResponse(
+        seed=request.seed,
         completed=run.completed,
         run=run,
         final_state=final_state,
