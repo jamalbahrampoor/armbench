@@ -36,3 +36,4 @@ desktop.ini
 *.gif
 outputs/
 eval_results/
+.cache/
