@@ -60,11 +60,13 @@ def test_task_runs_the_agent_and_returns_ground_truth(api):
         ]
     )
     response = api.post(
-        "/tasks", json={"instruction": "move the cube 10 cm back", "model": "claude-haiku-5-5"}
+        "/tasks",
+        json={"instruction": "move the cube 10 cm back", "model": "claude-haiku-5-5", "seed": 7},
     )
 
     assert response.status_code == 200
     body = response.json()
+    assert body["seed"] == 7  # echoed back, so the run can be replayed
     assert body["completed"] is True
     assert body["run"]["final_text"] == "Done."
     assert len(body["run"]["tool_calls"]) == 4
