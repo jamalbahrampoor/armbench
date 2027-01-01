@@ -1,12 +1,14 @@
 """Tests for the CI triage agent. Free: fake repo in tmp_path, fake Claude."""
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 from fake_llm import FakeClient, reply, text, tool_use
 
 from armbench.triage import parse_junit, run_triage, to_markdown
-from armbench.triage.tools import TriageTools
+from armbench.triage.tools import TriageTools, git_diff
 
 JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites>
@@ -154,3 +156,69 @@ def test_step_budget_stops_a_looping_agent(report, repo):
     run = run_triage(report, repo, client, max_steps=3)
     assert run.stop_reason == "max_steps"
     assert not run.completed
+
+
+# ---------- Sprint 5b: recent_changes and search_knowledge ----------
+
+
+def test_optional_tools_are_hidden_when_not_provided(tools):
+    names = [spec["name"] for spec in tools.specs()]
+    assert "recent_changes" not in names
+    assert "search_knowledge" not in names
+    assert tools.execute("recent_changes", {}).is_error  # not offered, so not callable
+
+
+def test_recent_changes_returns_the_diff(report, repo):
+    diff = "-    return a + b\n+    return a + b + 1\n"
+    tools = TriageTools(report, repo, changes=lambda: diff)
+    assert "recent_changes" in [spec["name"] for spec in tools.specs()]
+    assert tools.execute("recent_changes", {}).content == diff
+
+
+def test_a_git_problem_becomes_a_tool_error(report, repo):
+    def broken():
+        raise RuntimeError("not a git repository")
+
+    result = TriageTools(report, repo, changes=broken).execute("recent_changes", {})
+    assert result.is_error
+    assert "not a git repository" in result.content
+
+
+def test_search_knowledge_cites_its_sources(report, repo):
+    from fake_embedder import FakeEmbedder
+
+    from armbench.rag import KnowledgeIndex, chunk_markdown
+
+    doc = "# Calc spec\n\n## add\n\nadd(a, b) must return exactly a + b.\n"
+    index = KnowledgeIndex.build(chunk_markdown(doc, "knowledge/calc.md"), FakeEmbedder())
+    tools = TriageTools(report, repo, knowledge=index)
+
+    result = tools.execute("search_knowledge", {"query": "what must add return"})
+
+    assert not result.is_error
+    assert "source: knowledge/calc.md" in result.content
+    assert "exactly a + b" in result.content
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_git_diff_shows_only_this_branchs_changes(repo):
+    """Integration test with REAL git: commit on main, branch, change a file."""
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-b", "main")
+    git("add", "src", "tests")  # not .env, like a real repo with a .gitignore
+    git("commit", "-m", "start")
+    git("switch", "-c", "feature")
+    (repo / "src" / "calc.py").write_text("def add(a, b):\n    return a + b + 2\n")
+
+    diff = git_diff(repo, base="main")
+
+    assert "+    return a + b + 2" in diff
+    assert "-    return a + b + 1" in diff
